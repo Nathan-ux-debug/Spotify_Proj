@@ -45,35 +45,37 @@ class _AppDrawerState extends State<AppDrawer> {
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => _go(const ProfilePage()),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        children: [
-                          const CircleAvatar(
-                            radius: 32,
-                            backgroundColor: Color(0xFFB9A1D6),
-                            child: Text('N',
-                                style: TextStyle(
-                                    color: Colors.black,
-                                    fontSize: 30,
-                                    fontWeight: FontWeight.w700)),
-                          ),
-                          const SizedBox(width: 16),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text('Nonoy',
+                    child: ValueListenableBuilder<ProfileDetails>(
+                      valueListenable: profileDetailsNotifier,
+                      builder: (context, profile, _) => Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            ProfileDetailsAvatar(profile: profile, radius: 32),
+                            const SizedBox(width: 16),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  profile.name,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'View profile',
                                   style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800)),
-                              SizedBox(height: 4),
-                              Text('View profile',
-                                  style: TextStyle(
-                                      color: Colors.grey, fontSize: 14)),
-                            ],
-                          ),
-                        ],
+                                    color: Colors.grey,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
