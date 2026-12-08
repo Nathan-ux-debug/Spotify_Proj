@@ -1,7 +1,7 @@
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import 'playing_screen.dart';
+import 'profile.dart';
 import 'services/music_service.dart';
 import 'shared/bottom_bar.dart';
 import 'shared/constants.dart';
@@ -81,12 +81,16 @@ class LibraryItem {
     List<LibraryTrack>? tracks,
   }) : tracks = tracks ?? <LibraryTrack>[];
 
-  String subtitle(int likedCount) {
+  String subtitle(int likedCount, {String? activeUserName}) {
+    final displayCreator =
+        (isLikedSongs || isUserCreated) && activeUserName != null
+            ? activeUserName
+            : creator;
     switch (type) {
       case LibraryItemType.playlist:
         final count = isLikedSongs ? likedCount : tracks.length;
         final suffix = count == 1 ? 'song' : 'songs';
-        return 'Playlist • $creator • $count $suffix';
+        return 'Playlist • $displayCreator • $count $suffix';
       case LibraryItemType.album:
         return 'Album • $creator';
       case LibraryItemType.artist:
@@ -755,7 +759,10 @@ class _LibraryPageState extends State<LibraryPage> {
                   ),
                 ),
                 subtitle: Text(
-                  item.subtitle(_controller.likedCount),
+                  item.subtitle(
+                    _controller.likedCount,
+                    activeUserName: profileDetailsNotifier.value.name,
+                  ),
                   style: const TextStyle(color: Colors.grey, fontSize: 12),
                 ),
               ),
@@ -923,8 +930,9 @@ class _LibraryPageState extends State<LibraryPage> {
       color: _spotifyBg,
       child: SafeArea(
         child: ListenableBuilder(
-          listenable: _controller,
+          listenable: Listenable.merge([_controller, profileDetailsNotifier]),
           builder: (context, _) {
+            final activeUserName = profileDetailsNotifier.value.name;
             final items = _controller.getFilteredItems(_searchQuery);
             final showQuickAccess =
                 _controller.activeFilter == null && _searchQuery.trim().isEmpty;
@@ -958,15 +966,18 @@ class _LibraryPageState extends State<LibraryPage> {
                           children: [
                             const ProfileAvatar(),
                             const SizedBox(width: 14),
-                            const Text(
-                              'Your Library',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w800,
+                            const Expanded(
+                              child: Text(
+                                'Your Library',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
-                            const Spacer(),
                             IconButton(
                               onPressed: _toggleSearch,
                               tooltip: 'Search library',
@@ -1095,14 +1106,19 @@ class _LibraryPageState extends State<LibraryPage> {
 
                         // Quick-access 2x2 Grid (Spotifive signature layout)
                         if (showQuickAccess && !_controller.isGridView) ...[
-                          GridView.count(
-                            crossAxisCount: 2,
+                          GridView.builder(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                            childAspectRatio: 2.9,
-                            children: _controller.quickAccessItems.map((item) {
+                            itemCount: _controller.quickAccessItems.length,
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 8,
+                              mainAxisSpacing: 8,
+                              mainAxisExtent: 56,
+                            ),
+                            itemBuilder: (context, index) {
+                              final item = _controller.quickAccessItems[index];
                               return Material(
                                 color: const Color(0xFF292929),
                                 borderRadius: BorderRadius.circular(6),
@@ -1111,7 +1127,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                   onTap: () => _openItemDetail(item),
                                   child: Row(
                                     children: [
-                                      _ItemArtwork(item: item, size: 54),
+                                      _ItemArtwork(item: item, size: 56),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
@@ -1130,7 +1146,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                   ),
                                 ),
                               );
-                            }).toList(),
+                            },
                           ),
                           const SizedBox(height: 20),
                         ],
@@ -1163,13 +1179,13 @@ class _LibraryPageState extends State<LibraryPage> {
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: items.length,
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 14,
-                              mainAxisSpacing: 16,
-                              childAspectRatio: 0.78,
-                            ),
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 14,
+                                mainAxisSpacing: 16,
+                                childAspectRatio: 0.72,
+                              ),
                             itemBuilder: (context, index) {
                               final item = items[index];
                               return InkWell(
@@ -1216,7 +1232,10 @@ class _LibraryPageState extends State<LibraryPage> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      item.subtitle(_controller.likedCount),
+                                      item.subtitle(
+                                        _controller.likedCount,
+                                        activeUserName: activeUserName,
+                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -1298,6 +1317,8 @@ class _LibraryPageState extends State<LibraryPage> {
                                                   child: Text(
                                                     item.subtitle(
                                                       _controller.likedCount,
+                                                      activeUserName:
+                                                          activeUserName,
                                                     ),
                                                     maxLines: 1,
                                                     overflow:
@@ -1739,35 +1760,31 @@ class _LibraryDetailPageState extends State<_LibraryDetailPage> {
   bool _shuffleEnabled = false;
 
   Future<void> _playTrack(LibraryTrack track) async {
-    MusicService.currentTitle = track.title;
-    MusicService.currentArtist = track.artist;
-    MusicService.currentImage = 'joshua.jpg';
-
     if (track.playAssetAudio) {
+      MusicService.currentTitle = track.title;
+      MusicService.currentArtist = track.artist;
+      MusicService.currentImage = 'joshua.jpg';
       try {
         await MusicService.playMusic();
       } catch (_) {
         // Ignore platform audio errors in headless/test environments.
       }
-    } else {
-      try {
-        if (MusicService.player.state == PlayerState.playing) {
-          await MusicService.pauseMusic();
-        }
-      } catch (_) {}
-    }
-
-    if (!mounted) return;
-    if (track.playAssetAudio) {
+      if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute<void>(builder: (_) => const PlayingScreen()),
       );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Now playing "${track.title}" by ${track.artist}')),
-      );
+      return;
     }
+
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          '"${track.title}" by ${track.artist} — demo audio only available for "The Man Who Can\'t Be Moved"',
+        ),
+      ),
+    );
   }
 
   Future<void> _showAddSongSheet(LibraryItem item) async {
@@ -1841,7 +1858,7 @@ class _LibraryDetailPageState extends State<_LibraryDetailPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: Listenable.merge([widget.controller, profileDetailsNotifier]),
       builder: (context, _) {
         final item = widget.controller._findById(widget.itemId);
         if (item == null) {
@@ -1921,7 +1938,10 @@ class _LibraryDetailPageState extends State<_LibraryDetailPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        item.subtitle(widget.controller.likedCount),
+                        item.subtitle(
+                          widget.controller.likedCount,
+                          activeUserName: profileDetailsNotifier.value.name,
+                        ),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 13,
@@ -2014,7 +2034,13 @@ class _LibraryDetailPageState extends State<_LibraryDetailPage> {
                           const SizedBox(width: 8),
                           InkWell(
                             onTap: tracks.isNotEmpty
-                                ? () => _playTrack(tracks.first)
+                                ? () {
+                                    final preferred = tracks.firstWhere(
+                                      (t) => t.playAssetAudio,
+                                      orElse: () => tracks.first,
+                                    );
+                                    _playTrack(preferred);
+                                  }
                                 : null,
                             customBorder: const CircleBorder(),
                             child: Container(
